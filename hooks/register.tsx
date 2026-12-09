@@ -87,7 +87,7 @@ export function parseSeat(command: string): Omit<RunnerSeat, 'id' | 'task' | 'st
     const reference = /^\$(?:\{(\w+)\}|(\w+))$/.exec(word)
     const variable = reference?.[1] ?? reference?.[2]
     const script = variable === undefined ? word : scripts.get(variable)
-    if (script?.endsWith('seat-run.mjs')) at = i
+    if (script?.endsWith('seat-run.mjs') && argv[i + 5] !== undefined) at = i
   }
   if (at < 0) return undefined
   const [provider, , model, effort, prompt, ...rest] = argv.slice(at + 1)
