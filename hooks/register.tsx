@@ -74,7 +74,21 @@ function logPath(prompt: string): string {
 
 export function parseSeat(command: string): Omit<RunnerSeat, 'id' | 'task' | 'startedAt' | 'status' | 'last'> | undefined {
   const argv = words(command)
-  const at = argv.findIndex(word => word.endsWith('seat-run.mjs'))
+  const scripts = new Map<string, string>()
+  let at = -1
+  for (const [i, word] of argv.entries()) {
+    const name = /^([a-zA-Z_]\w*)=/.exec(word)?.[1]
+    if (name !== undefined) {
+      const value = word.slice(name.length + 1)
+      if (value.endsWith('seat-run.mjs')) scripts.set(name, value)
+      else scripts.delete(name)
+      continue
+    }
+    const reference = /^\$(?:\{(\w+)\}|(\w+))$/.exec(word)
+    const variable = reference?.[1] ?? reference?.[2]
+    const script = variable === undefined ? word : scripts.get(variable)
+    if (script?.endsWith('seat-run.mjs') && argv[i + 5] !== undefined) at = i
+  }
   if (at < 0) return undefined
   const [provider, , model, effort, prompt, ...rest] = argv.slice(at + 1)
   if (provider === undefined || model === undefined || effort === undefined || prompt === undefined) return undefined
