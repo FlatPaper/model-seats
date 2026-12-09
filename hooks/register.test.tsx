@@ -122,6 +122,44 @@ test('a seat-run.mjs call becomes a seat, and its notification ends it', async (
   await ui.unmount()
 })
 
+for (const [invocation, label] of [
+  ['S=/p/skills/seat/scripts/seat-run.mjs; node $S', '$S'],
+  ['S=/p/skills/seat/scripts/seat-run.mjs; node "${S}"', '"${S}"'],
+  ['chmod +x /p/skills/seat/scripts/seat-run.mjs && node /p/skills/seat/scripts/seat-run.mjs', 'a repeated script path'],
+]) {
+  test(`the pane displays and tails a seat-run.mjs call with ${label}`, async ($, on) => {
+    const clock = mock.clock(on)
+    const log = '[seat] Working on the brief\n'
+    let logPath = ''
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('fs.stat', () => ({ value: { kind: 'file', size: log.length, mtimeMs: 0, isLink: false } }))
+    on('fs.read', (_, e) => {
+      logPath = e.path
+      return { value: log }
+    })
+    on('tool.call', () => ({
+      result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' },
+    }))
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.tool.call({
+      tool: 'Bash',
+      command: `${invocation} codex /repo gpt-6.2-sol high /s/brief.md read-only --agent /a/how.md`,
+      run_in_background: true,
+    })
+    await clock.advance(1500)
+
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect((await ui.find({ type: 'Text', text: /^  \S+ · / }))?.text).toBe(
+      '  codex/gpt-6.2-sol · high · read-only · how',
+    )
+    expect(logPath).toBe('/s/brief.seat.log')
+    expect((await ui.find({ type: 'Text', text: /^  Working on the brief$/ }))?.text).toBe('  Working on the brief')
+    await ui.unmount()
+  })
+}
+
 test('a provider word before the colon is stripped from the seat task', async ($, on) => {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({
