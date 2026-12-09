@@ -122,11 +122,14 @@ test('a seat-run.mjs call becomes a seat, and its notification ends it', async (
   await ui.unmount()
 })
 
-for (const [invocation, label] of [
-  ['S=/p/skills/seat/scripts/seat-run.mjs; node $S', '$S'],
-  ['S=/p/skills/seat/scripts/seat-run.mjs; node "${S}"', '"${S}"'],
-  ['chmod +x /p/skills/seat/scripts/seat-run.mjs && node /p/skills/seat/scripts/seat-run.mjs', 'a repeated script path'],
-]) {
+const SEAT_ARGS = 'codex /repo gpt-6.2-sol high /s/brief.md read-only --agent /a/how.md'
+
+for (const [command, label] of [
+  [`S=/p/skills/seat/scripts/seat-run.mjs; node $S ${SEAT_ARGS}`, '$S'],
+  [`S=/p/skills/seat/scripts/seat-run.mjs; node "\${S}" ${SEAT_ARGS}`, '"${S}"'],
+  [`chmod +x /p/skills/seat/scripts/seat-run.mjs && node /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a repeated script path'],
+  [`node /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}; cat /p/skills/seat/scripts/seat-run.mjs`, 'a later mention of the script'],
+] as const) {
   test(`the pane displays and tails a seat-run.mjs call with ${label}`, async ($, on) => {
     const clock = mock.clock(on)
     const log = '[seat] Working on the brief\n'
@@ -145,7 +148,7 @@ for (const [invocation, label] of [
     await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
     await $.tool.call({
       tool: 'Bash',
-      command: `${invocation} codex /repo gpt-6.2-sol high /s/brief.md read-only --agent /a/how.md`,
+      command,
       run_in_background: true,
     })
     await clock.advance(1500)
