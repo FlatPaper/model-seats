@@ -40,7 +40,7 @@ The runner prints `seat progress log: <path>` on stderr. The log path is `<promp
 [seat] end status=<completed|failed> exit=<code>
 ```
 
-The runner returns the child's exit code. The pane reads the end marker or the background task's notification. Call `TaskStop` on the background command to stop the seat.
+The runner returns the child's exit code. When the child exits 0 with no answer, the runner logs `[seat] empty answer; retrying once` and runs it again. A second empty answer exits 3, logs `reason=empty-answer` on the end marker, and prints an error. Treat exit 3 like a failed spawn and fall back per the caller's rules. The pane reads the end marker or the background task's notification. Call `TaskStop` on the background command to stop the seat.
 
 ## Codex provider
 

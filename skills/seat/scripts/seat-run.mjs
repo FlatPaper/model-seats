@@ -92,6 +92,37 @@ function appendLifecycleLine(path, line) {
   }
 }
 
+/** @param {Launch} launch @param {string} logFile @returns {Promise<{ code: number; stdout: string }>} */
+async function runOnce(launch, logFile) {
+  const log = openSync(logFile, "a");
+  let child;
+  try {
+    child = spawn(launch.command, launch.args, {
+      env: { ...process.env, ...launch.env },
+      stdio: ["ignore", "pipe", log],
+    });
+  } finally {
+    closeSync(log);
+  }
+  const output = /** @type {import("node:stream").Readable} */ (child.stdout);
+  output.setEncoding("utf8");
+  let stdout = "";
+  output.on("data", data => { stdout += data; });
+  /** @param {NodeJS.Signals} signal */
+  const forward = signal => { child.kill(signal); };
+  const signals = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+  for (const signal of signals) process.on(signal, forward);
+  try {
+    const code = await new Promise((resolveCode, reject) => {
+      child.once("error", reject);
+      child.once("close", (status, signal) => resolveCode(status ?? (signal ? 128 + constants.signals[signal] : 1)));
+    });
+    return { code, stdout };
+  } finally {
+    for (const signal of signals) process.off(signal, forward);
+  }
+}
+
 async function main() {
   const req = prepare(parse(process.argv.slice(2)));
   console.error(`seat progress log: ${req.logFile}`);
@@ -99,40 +130,29 @@ async function main() {
   /** @type {Launch | undefined} */
   let launch;
   let code = 1;
+  let reason = "";
   try {
     launch = PROVIDERS[req.provider].launch(req);
-    const log = openSync(req.logFile, "a");
-    let child;
-    try {
-      child = spawn(launch.command, launch.args, {
-        env: { ...process.env, ...launch.env },
-        stdio: ["ignore", "pipe", log],
-      });
-    } finally {
-      closeSync(log);
+    let run = await runOnce(launch, req.logFile);
+    let answer = launch.finalAnswer(run.stdout);
+    if (run.code === 0 && answer.trim() === "") {
+      appendLifecycleLine(req.logFile, "[seat] empty answer; retrying once");
+      run = await runOnce(launch, req.logFile);
+      answer = launch.finalAnswer(run.stdout);
     }
-    const output = /** @type {import("node:stream").Readable} */ (child.stdout);
-    output.setEncoding("utf8");
-    let stdout = "";
-    output.on("data", data => { stdout += data; });
-    /** @param {NodeJS.Signals} signal */
-    const forward = signal => { child.kill(signal); };
-    const signals = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
-    for (const signal of signals) process.on(signal, forward);
-    try {
-      code = await new Promise((resolveCode, reject) => {
-        child.once("error", reject);
-        child.once("close", (status, signal) => resolveCode(status ?? (signal ? 128 + constants.signals[signal] : 1)));
-      });
-    } finally {
-      for (const signal of signals) process.off(signal, forward);
+    code = run.code;
+    if (code === 0 && answer.trim() === "") {
+      code = 3;
+      reason = " reason=empty-answer";
+      console.error("error: the provider returned no answer twice");
+    } else {
+      process.stdout.write(answer);
     }
-    process.stdout.write(launch.finalAnswer(stdout));
   } catch (error) {
     code = 1;
     console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
-    appendLifecycleLine(req.logFile, `[seat] end status=${code === 0 ? "completed" : "failed"} exit=${code}`);
+    appendLifecycleLine(req.logFile, `[seat] end status=${code === 0 ? "completed" : "failed"} exit=${code}${reason}`);
     launch?.cleanup?.();
   }
   process.exitCode = code;
