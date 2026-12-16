@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(root, "skills/seat/scripts/seat-run.mjs");
 const usage = "Usage: seat-run.mjs <provider> <cwd> <model|default> <effort> <prompt-file> [read-only] [--agent <path>] (providers: codex)\n";
 
-function fixture(t, { versions = ["1.0.2", "1.0.10", "1.0.9"], exitCode = 0, promptName = "brief draft.md", stderr = "companion progress\n" } = {}) {
+function fixture(t, { versions = ["1.0.2", "1.0.10", "1.0.9"], exitCode = 0, promptName = "brief draft.md", stderr = "companion progress\n", emptyRuns = 0 } = {}) {
   const home = mkdtempSync(join(tmpdir(), "model-seats-run-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const cwd = join(home, "project.with spaces");
@@ -23,7 +23,11 @@ function fixture(t, { versions = ["1.0.2", "1.0.10", "1.0.9"], exitCode = 0, pro
     const companion = join(home, ".claude/plugins/cache/openai-codex/codex", version, "scripts/codex-companion.mjs");
     mkdirSync(dirname(companion), { recursive: true });
     writeFileSync(companion, `
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const counter = ${JSON.stringify(join(home, "companion-runs"))};
+const runs = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
+writeFileSync(counter, String(runs + 1));
+if (runs < ${emptyRuns}) process.exit(0);
 const input = readFileSync(0, "utf8");
 const argv = process.argv.slice(2);
 const promptContents = readFileSync(argv[argv.indexOf("--prompt-file") + 1], "utf8");
@@ -290,6 +294,31 @@ test("regression: an unclosed stdin pipe still gives the companion immediate EOF
   assert.equal(child.stdin.writableEnded, false);
   assert.equal(JSON.parse(stdout).stdinEOF, true);
   assert.equal(JSON.parse(stdout).input, "");
+});
+
+test("an empty answer is retried once and the retry's answer is returned", (t) => {
+  const f = fixture(t, { emptyRuns: 1 });
+  const result = f.run();
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /"promptContents":"Inspect the project.\\n"/);
+  assert.equal(readFileSync(join(f.home, "companion-runs"), "utf8"), "2");
+  assert.match(readFileSync(f.log, "utf8"), /\[seat\] empty answer; retrying once\n[\s\S]*\[seat\] end status=completed exit=0\n$/);
+});
+
+test("two empty answers fail with exit 3 and say so", (t) => {
+  const f = fixture(t, { emptyRuns: 2 });
+  const result = f.run();
+  assert.equal(result.status, 3);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /error: the provider returned no answer twice\n$/);
+  assert.equal(readFileSync(join(f.home, "companion-runs"), "utf8"), "2");
+  assert.match(readFileSync(f.log, "utf8"), /\[seat\] end status=failed exit=3 reason=empty-answer\n$/);
+});
+
+test("a failing companion is not retried", (t) => {
+  const f = fixture(t, { exitCode: 37 });
+  f.run();
+  assert.equal(readFileSync(join(f.home, "companion-runs"), "utf8"), "1");
 });
 
 test("companion exit code passes through", (t) => {
