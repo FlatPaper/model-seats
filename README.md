@@ -53,6 +53,12 @@ Replace `<this skill's base directory>` with the path Claude Code prints when th
 
 [`models.md`](models.md) is an optional routing preset with six `role: value` lines in the format of `~/.claude/flatpaper-stack/models.md`. flatpaper-stack's setup offers these lines when model-seats is installed. The roles cover reviews, arena runners and judges, and interrogate reviewers. Installing the plugin does not change routing automatically.
 
+## Codex plugin watch
+
+The startup hook runs only if your `openai-codex` marketplace uses `FlatPaper/codex-plugin-cc`. It warns if the installed Codex plugin loses the `max` and `ultra` effort patch. It checks `openai/codex-plugin-cc` for new commits at startup. After a successful check, it waits six hours before checking again.
+
+To reapply the patch on macOS, run the command shown in the warning. You can also run `./hooks/codex-plugin-patch-effort.sh` from the installed model-seats plugin directory.
+
 ## Develop
 
 ```
@@ -62,8 +68,8 @@ claude plugin test .
 npm install
 node --test tests/*.test.mjs
 npx -y -p typescript tsc --noEmit -p .
-for script in skills/seat/scripts/*.sh; do bash -n "$script" || exit; done
-shellcheck skills/seat/scripts/*.sh
+for script in skills/seat/scripts/*.sh hooks/*.sh; do bash -n "$script" || exit; done
+npm run lint
 ```
 
 The runner owns shared prompt preparation and lifecycle logging. `skills/seat/scripts/providers/index.mjs` registers providers. Each provider module returns a command, arguments, and a final-answer decoder. The pane reads provider names from commands and does not import the registry. Codex is the only provider in this release.
