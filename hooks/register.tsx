@@ -39,6 +39,33 @@ function trimSeats(previous: PaneState, next: PaneState, keep = KEEP): PaneState
   return { rows, dismissed: ids }
 }
 
+function withoutHeredocs(command: string): string {
+  if (!command.includes('<<')) return command
+  const tokens = /\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<![^\s;&|()])#[^\n]*|\$?\(\((?:[^()]|\([^()]*\))*\)\)|<<<|<<(-?)[ \t]*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|()<>"'\\]+))(?=$|[\s;&|()<>])|\n/g
+  const pending: { delimiter: string; stripTabs: boolean }[] = []
+  let kept = ''
+  let start = 0
+  for (let token = tokens.exec(command); token !== null; token = tokens.exec(command)) {
+    const delimiter = token[2] ?? token[3] ?? token[4]
+    if (delimiter !== undefined) pending.push({ delimiter, stripTabs: token[1] === '-' })
+    if (token[0] !== '\n' || pending.length === 0) continue
+
+    kept += command.slice(start, tokens.lastIndex)
+    for (const { delimiter, stripTabs } of pending) {
+      while (tokens.lastIndex < command.length) {
+        const end = command.indexOf('\n', tokens.lastIndex)
+        const line = command.slice(tokens.lastIndex, end < 0 ? command.length : end)
+        tokens.lastIndex = end < 0 ? command.length : end + 1
+        if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) break
+      }
+    }
+    pending.length = 0
+    start = tokens.lastIndex
+  }
+
+  return kept + command.slice(start)
+}
+
 function words(command: string): string[] {
   const out: string[] = []
   let word = ''
@@ -73,7 +100,7 @@ function logPath(prompt: string): string {
 }
 
 export function parseSeat(command: string): Omit<RunnerSeat, 'id' | 'task' | 'startedAt' | 'status' | 'last'> | undefined {
-  const argv = words(command)
+  const argv = words(withoutHeredocs(command))
   const scripts = new Map<string, string>()
   let at = -1
   for (const [i, word] of argv.entries()) {

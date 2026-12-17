@@ -125,6 +125,17 @@ test('a seat-run.mjs call becomes a seat, and its notification ends it', async (
 const SEAT_ARGS = 'codex /repo gpt-6.2-sol high /s/brief.md read-only --agent /a/how.md'
 
 for (const [command, label] of [
+  [`cat > /s/brief.md <<EOF\nMO's brief\nEOF\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'an unquoted heredoc'],
+  [`cat > /s/brief.md <<'EOF'\nMO's brief\nEOF\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a single-quoted heredoc'],
+  [`cat > /s/brief.md <<"EOF"\nMO's brief\nEOF\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a double-quoted heredoc'],
+  [`cat > /s/brief.md <<-EOF\n\tMO's brief\n\tEOF\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a tab-stripping heredoc'],
+  [`cat > /s/brief.md <<FIRST <<'SECOND'\nFirst brief\nFIRST\nMO's brief\nSECOND\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'two heredocs on one line'],
+  [`cat <<<EOF\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a here-string'],
+  [`# <<EOF\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a heredoc operator in a comment'],
+  [`cat > /s/brief.md <<'EOF'; node /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}\nMO's brief\nEOF`, 'the seat on the heredoc operator line'],
+  [`echo $((1<<2))\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'an arithmetic shift without spaces'],
+  [`echo $(( x << 2 ))\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'an arithmetic shift with spaces'],
+  [`((x<<=2))\nnode /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'an arithmetic shift assignment'],
   [`S=/p/skills/seat/scripts/seat-run.mjs; node $S ${SEAT_ARGS}`, '$S'],
   [`S=/p/skills/seat/scripts/seat-run.mjs; node "\${S}" ${SEAT_ARGS}`, '"${S}"'],
   [`chmod +x /p/skills/seat/scripts/seat-run.mjs && node /p/skills/seat/scripts/seat-run.mjs ${SEAT_ARGS}`, 'a repeated script path'],
